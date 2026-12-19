@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Тренажёр ЕГЭ: математика и физика</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&family=PT+Serif&display=swap">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#faf7f2;--fg:#201d1a;--mut:#6d665e;--line:#ddd5c9;--acc:#1f5f4a;--okbg:#e4f0e8;--badbg:#f6e3df;--bad:#b5483c;--card:#fff}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171513;--fg:#ece6dd;--mut:#a39a8e;--line:#3a352f;--acc:#6fc3a0;--okbg:#1d2f26;--badbg:#3a2321;--bad:#e0867a;--card:#201d1a}}
+:root[data-theme="dark"]{--bg:#171513;--fg:#ece6dd;--mut:#a39a8e;--line:#3a352f;--acc:#6fc3a0;--okbg:#1d2f26;--badbg:#3a2321;--bad:#e0867a;--card:#201d1a}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.55 "PT Sans",system-ui,sans-serif}
+main{max-width:620px;margin:0 auto;padding:22px 18px 48px}
+.top{display:flex;justify-content:space-between;gap:12px;color:var(--mut);font-size:15px;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:22px}
+.review{border-left:4px solid var(--acc);background:var(--okbg);padding:12px 16px;margin:0 0 30px;border-radius:2px}
+.review.bad{border-color:var(--bad);background:var(--badbg)}
+.review[hidden]{display:none}
+.review b{display:block;margin-bottom:6px}
+.old{color:var(--mut);font-size:15px;margin:0 0 8px}
+.meta{color:var(--mut);font-size:14px;text-transform:uppercase;letter-spacing:.04em}
+#cond{font:21px/1.5 "PT Serif",Georgia,serif;margin:6px 0 20px}
+input{font:inherit;font-size:20px;width:8em;padding:8px 10px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--fg)}
+button{font:inherit;font-weight:700;padding:9px 18px;margin-left:8px;border:0;border-radius:4px;background:var(--acc);color:var(--bg);cursor:pointer}
+.hint,#err{color:var(--mut);font-size:15px;margin:8px 0 0}
+#err{color:var(--bad)}
+.tab{margin:0 16px 0 0;padding:0 0 2px;background:none;color:var(--mut);border-bottom:2px solid transparent;border-radius:0;font-weight:400}.tab.on{color:var(--fg);border-color:var(--acc);font-weight:700}
+#graph svg,#oldg svg{display:block;max-width:380px;width:100%;margin:4px 0 10px}
+footer{margin-top:40px;color:var(--mut);font-size:13px}
+#auth input{display:block;width:100%;max-width:320px;margin:0 0 10px}
+#auth button{margin:6px 10px 0 0}
+button.link{background:none;color:var(--mut);padding:0;margin-left:12px;text-decoration:underline;font-weight:400}
+h2{font-size:19px;margin:0 0 14px}
+#rows{padding-left:1.5em}#rows li{padding:5px 0;border-bottom:1px solid var(--line)}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><span id="tabs" hidden><button class="tab on" data-v="Профильная математика">Математика</button><button class="tab" data-v="Физика">Физика</button><button class="tab" data-v="board">Рейтинг</button></span><span id="who"></span></div>
+<section id="auth" hidden>
+<h2>Вход на сайт</h2>
+<input id="em" type="email" placeholder="Почта" autocomplete="email">
+<input id="pw" type="password" placeholder="Пароль, от 6 символов" autocomplete="current-password">
+<input id="nk" placeholder="Ник для рейтинга (нужен при регистрации)" maxlength="24">
+<button id="in">Войти</button><button id="up">Создать аккаунт</button>
+<p class="hint" id="amsg"></p>
+</section>
+<div id="app" hidden>
+<section id="trainer">
+<section id="review" class="review" hidden><p class="old" id="old"></p><div id="oldg"></div><b id="verdict"></b><div id="expl"></div></section>
+<div class="meta" id="type"></div>
+<p id="cond"></p>
+<div id="graph"></div>
+<form id="f" autocomplete="off"><input id="ans" inputmode="decimal" aria-label="Ответ"><button id="sub" type="submit">Проверить</button><p class="hint" id="unit"></p><p id="err"></p></form>
+<p class="hint" id="score"></p>
+</section>
+<section id="board" hidden><h2 id="bt"></h2><ol id="rows"></ol><p class="hint" id="bn"></p></section>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script>
+const SB=supabase.createClient('https://zsnwpxoauojgohoiobqv.supabase.co','sb_publishable_1AJyyVY9GqfIEfvguLBM_Q_ZQpZ8WJv');
+const $=s=>document.querySelector(s);
+const ERR={'Invalid login credentials':'Неверная почта или пароль.','User already registered':'Такая почта уже зарегистрирована.','Database error saving new user':'Не удалось создать аккаунт. Возможно, такой ник уже занят.','Email not confirmed':'Почта ещё не подтверждена. Проверьте письмо.'};
+const ru=m=>{for(const k in ERR)if(m.includes(k))return ERR[k];return m.includes('at least')?'Пароль слишком короткий, нужно от 6 символов.':m;};
+const fmt=a=>String(a).replace('.',',');
+let uid='init',view='Профильная математика',tasks={},seen=new Set(),cur=null,right=0,total=0;
+function drawGraph(g){
+  const W=360,H=220,L=40,R=14,T=22,B=30,pts=g.pts;
+  const xm=Math.max(...pts.map(q=>q[0])),ys=pts.map(q=>q[1]);
+  const nx=Math.ceil(xm),span0=Math.max(0,...ys)-Math.min(0,...ys);
+  const st=span0<=6?1:span0<=12?2:Math.ceil(span0/6);
+  const top=Math.ceil(Math.max(0,...ys)/st)*st,bot=Math.floor(Math.min(0,...ys)/st)*st;
+  const X=v=>L+v*(W-L-R)/nx,Y=v=>T+(top-v)*(H-T-B)/(top-bot);
+  const sx=nx>8?2:1;let s='';
+  for(let v=bot;v<=top;v+=st)s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+  for(let v=0;v<=nx;v+=sx)s+=`<line x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${H-B}" stroke="var(--line)"/><text x="${X(v)}" y="${H-B+15}" text-anchor="middle">${v}</text>`;
+  s+=`<line x1="${L}" x2="${W-R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--fg)"/><line x1="${L}" x2="${L}" y1="${T}" y2="${H-B}" stroke="var(--fg)"/>`;
+  s+=`<polyline fill="none" stroke="var(--acc)" stroke-width="2.4" points="${pts.map(q=>X(q[0])+','+Y(q[1])).join(' ')}"/>`;
+  s+=pts.map(q=>`<circle cx="${X(q[0])}" cy="${Y(q[1])}" r="3.6" fill="var(--acc)"/>`).join('');
+  s+=`<text x="${L}" y="12" font-weight="700">${g.ylabel}</text><text x="${W-R}" y="${H-4}" text-anchor="end" font-weight="700">${g.xlabel}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="График" style="font:11px 'PT Sans',sans-serif;fill:var(--mut)">${s}</svg>`;
+}
+function pick(prev){
+  const all=tasks[view];if(!all||!all.length)return null;
+  let left=all.filter(t=>!seen.has(t.code));
+  if(!left.length){all.forEach(t=>seen.delete(t.code));left=all.slice();}
+  const same=prev?left.filter(t=>t.type===prev):[];
+  const pool=same.length?same:left;
+  return pool[Math.floor(Math.random()*pool.length)];
+}
+function show(t){
+  cur=t;
+  $('#type').textContent=t?t.type:'';
+  $('#cond').textContent=t?t.condition:'Заданий по этому предмету пока нет.';
+  $('#graph').innerHTML=t&&t.graph?drawGraph(t.graph):'';
+  $('#unit').textContent=t?('Ответ'+(t.unit?' в '+(t.unit==='°'?'градусах':t.unit):'')+'. Введите только число.'):'';
+  $('#f').hidden=!t;
+  if(t)$('#ans').focus();
+}
+function review(t,x){
+  const r=$('#review');r.hidden=false;r.className='review'+(x.is_correct?'':' bad');
+  $('#old').textContent=t.condition;
+  $('#oldg').innerHTML=t.graph?drawGraph(t.graph):'';
+  $('#verdict').textContent=x.is_correct?'Верно':'Неверно. Правильный ответ: '+fmt(x.right_answer)+(t.unit||'');
+  $('#expl').textContent='Разбор. '+x.explanation;
+  r.scrollIntoView({block:'nearest'});
+}
+async function go(v){
+  view=v;
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.v===v));
+  $('#trainer').hidden=v==='board';$('#board').hidden=v!=='board';
+  if(v==='board')return board();
+  $('#review').hidden=true;
+  if(!tasks[v]){const r=await SB.from('tasks').select('code,type,condition,unit,graph').eq('subject',v).limit(1000);tasks[v]=r.data||[];}
+  show(pick(null));
+}
+async function board(){
+  const s=await SB.from('seasons').select('*').order('starts_on');
+  const list=s.data||[],today=new Date().toISOString().slice(0,10),rows=$('#rows');
+  rows.textContent='';
+  const now=list.find(x=>x.starts_on<=today&&today<x.ends_on);
+  if(!now){
+    const nx=list.find(x=>x.starts_on>today);
+    $('#bt').textContent='Рейтинг';
+    $('#bn').textContent=nx?'Сезон '+nx.season+' главы '+nx.chapter+' начнётся '+new Date(nx.starts_on).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})+'. До этого решённые задания в рейтинг не идут, но можно тренироваться.':'Сезонов пока нет.';
+    return;
+  }
+  $('#bt').textContent='Глава '+now.chapter+', сезон '+now.season;
+  const r=await SB.rpc('season_leaderboard',{p_chapter:now.chapter,p_season:now.season});
+  (r.data||[]).forEach(x=>{const li=document.createElement('li');li.textContent=x.nickname+': решено '+x.solved;rows.append(li);});
+  $('#bn').textContent=(r.data&&r.data.length)?'В рейтинге считаются разные верно решённые задания за месяц.':'Пока в этом сезоне никто не решал. Станьте первым.';
+}
+async function setUser(u){
+  const id=u?u.id:null;if(id===uid)return;uid=id;
+  $('#auth').hidden=!!id;$('#app').hidden=!id;$('#tabs').hidden=!id;$('#who').textContent='';
+  if(!id)return;
+  const p=await SB.from('profiles').select('nickname').eq('id',id).single();
+  const n=document.createElement('span');n.textContent=p.data?p.data.nickname:'';
+  const b=document.createElement('button');b.className='link';b.textContent='Выйти';b.onclick=()=>SB.auth.signOut();
+  $('#who').append(n,b);
+  const a=await SB.from('attempts').select('task_code').limit(5000);
+  seen=new Set((a.data||[]).map(r=>r.task_code));
+  go(view);
+}
+const msg=t=>$('#amsg').textContent=t;
+$('#in').onclick=async()=>{msg('');const r=await SB.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});if(r.error)msg(ru(r.error.message));};
+$('#up').onclick=async()=>{
+  msg('');const nk=$('#nk').value.trim();
+  if(nk.length<3){msg('Ник должен быть от 3 до 24 символов.');return;}
+  const r=await SB.auth.signUp({email:$('#em').value.trim(),password:$('#pw').value,options:{data:{nickname:nk}}});
+  if(r.error){msg(ru(r.error.message));return;}
+  if(!r.data.session)msg('Мы отправили письмо. Подтвердите почту и войдите.');
+};
+$('#f').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const raw=$('#ans').value.replace(',','.').replace(/[°\s]/g,''),v=Number(raw);
+  if(raw===''||isNaN(v)){$('#err').textContent='Введите число, например 12 или 7,5.';return;}
+  $('#err').textContent='';$('#sub').disabled=true;
+  const r=await SB.rpc('check_answer',{p_task:cur.code,p_value:v});
+  $('#sub').disabled=false;
+  if(r.error){$('#err').textContent=ru(r.error.message);return;}
+  const x=r.data[0];total++;if(x.is_correct)right++;seen.add(cur.code);
+  review(cur,x);
+  $('#score').textContent='Решено верно за эту сессию: '+right+' из '+total;
+  $('#ans').value='';show(pick(cur.type));
+});
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>go(b.dataset.v));
+SB.auth.onAuthStateChange((_e,s)=>setUser(s&&s.user));
+SB.auth.getSession().then(r=>setUser(r.data.session&&r.data.session.user));
+</script>
+</body>
+</html>
