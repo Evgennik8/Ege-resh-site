@@ -36,7 +36,7 @@ h2{font-size:19px;margin:0 0 14px}
 </head>
 <body>
 <main>
-<div class="top"><span id="tabs" hidden><button class="tab on" data-v="Профильная математика">Математика</button><button class="tab" data-v="Физика">Физика</button><button class="tab" data-v="board">Рейтинг</button></span><span id="who"></span></div>
+<div class="top"><span id="tabs" hidden><button class="tab on" data-v="Профильная математика">Математика</button><button class="tab" data-v="Физика">Физика</button><button class="tab" data-v="board">Рейтинг</button><button class="tab" data-v="profile">Профиль</button></span><span id="who"></span></div>
 <section id="auth" hidden>
 <h2>Вход на сайт</h2>
 <input id="em" type="email" placeholder="Почта" autocomplete="email">
@@ -55,6 +55,7 @@ h2{font-size:19px;margin:0 0 14px}
 <p class="hint" id="score"></p>
 </section>
 <section id="board" hidden><h2 id="bt"></h2><ol id="rows"></ol><p class="hint" id="bn"></p></section>
+<section id="profile" hidden><h2>Мои медали</h2><ul id="medals"></ul><p class="hint" id="mn"></p></section>
 </div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
@@ -62,7 +63,7 @@ h2{font-size:19px;margin:0 0 14px}
 const SB=supabase.createClient('https://zsnwpxoauojgohoiobqv.supabase.co','sb_publishable_1AJyyVY9GqfIEfvguLBM_Q_ZQpZ8WJv');
 const $=s=>document.querySelector(s);
 const ERR={'Invalid login credentials':'Неверная почта или пароль.','User already registered':'Такая почта уже зарегистрирована.','Database error saving new user':'Не удалось создать аккаунт. Возможно, такой ник уже занят.','Email not confirmed':'Почта ещё не подтверждена. Проверьте письмо.'};
-const ru=m=>{for(const k in ERR)if(m.includes(k))return ERR[k];return m.includes('at least')?'Пароль слишком короткий, нужно от 6 символов.':m;};
+const ru=m=>{const w=m.match(/after (\d+) seconds/);if(w)return 'Подождите '+w[1]+' сек. и повторите.';if(m.includes('rate limit'))return 'Слишком много запросов, попробуйте позже.';if(m.includes('confirmation email'))return 'Не удалось отправить письмо с подтверждением.';for(const k in ERR)if(m.includes(k))return ERR[k];return m.includes('at least')?'Пароль слишком короткий, нужно от 6 символов.':m;};
 const fmt=a=>String(a).replace('.',',');
 let uid='init',view='Профильная математика',tasks={},seen=new Set(),cur=null,right=0,total=0;
 function drawGraph(g){
@@ -109,11 +110,18 @@ function review(t,x){
 async function go(v){
   view=v;
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.v===v));
-  $('#trainer').hidden=v==='board';$('#board').hidden=v!=='board';
+  $('#trainer').hidden=v==='board'||v==='profile';$('#board').hidden=v!=='board';$('#profile').hidden=v!=='profile';
   if(v==='board')return board();
+  if(v==='profile')return profile();
   $('#review').hidden=true;
   if(!tasks[v]){const r=await SB.from('tasks').select('code,type,condition,unit,graph').eq('subject',v).limit(1000);tasks[v]=r.data||[];}
   show(pick(null));
+}
+async function profile(){
+  const r=await SB.from('medals').select('title,created_at').eq('user_id',uid).order('created_at');
+  const ul=$('#medals');ul.textContent='';
+  (r.data||[]).forEach(m=>{const li=document.createElement('li');li.textContent=m.title;ul.append(li);});
+  $('#mn').textContent=(r.data&&r.data.length)?'':'Медалей пока нет. Их получают победители сезонов и глав.';
 }
 async function board(){
   const s=await SB.from('seasons').select('*').order('starts_on');
