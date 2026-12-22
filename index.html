@@ -31,10 +31,12 @@ footer{margin-top:40px;color:var(--mut);font-size:13px}
 #auth button{margin:6px 10px 0 0}
 button.link{background:none;color:var(--mut);padding:0;margin-left:12px;text-decoration:underline;font-weight:400}
 h2{font-size:19px;margin:0 0 14px}
+.medals{display:flex;flex-wrap:wrap;gap:24px;list-style:none;padding:0;margin:0}.medal{width:132px}.medal svg{width:132px;height:auto;display:block}.medal p{margin:6px 0 0;font-size:14px;color:var(--mut)}
 #rows{padding-left:1.5em}#rows li{padding:5px 0;border-bottom:1px solid var(--line)}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f8e3a0"/><stop offset="0.5" stop-color="#d4a63a"/><stop offset="1" stop-color="#9c6f1c"/></linearGradient></defs></svg>
 <main>
 <div class="top"><span id="tabs" hidden><button class="tab on" data-v="Профильная математика">Математика</button><button class="tab" data-v="Физика">Физика</button><button class="tab" data-v="board">Рейтинг</button><button class="tab" data-v="profile">Профиль</button></span><span id="who"></span></div>
 <section id="auth" hidden>
@@ -55,7 +57,7 @@ h2{font-size:19px;margin:0 0 14px}
 <p class="hint" id="score"></p>
 </section>
 <section id="board" hidden><h2 id="bt"></h2><ol id="rows"></ol><p class="hint" id="bn"></p></section>
-<section id="profile" hidden><h2>Мои медали</h2><ul id="medals"></ul><p class="hint" id="mn"></p></section>
+<section id="profile" hidden><h2>Мои медали</h2><ul id="medals" class="medals"></ul><p class="hint" id="mn"></p></section>
 </div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
@@ -117,10 +119,34 @@ async function go(v){
   if(!tasks[v]){const r=await SB.from('tasks').select('code,type,condition,unit,graph').eq('subject',v).limit(1000);tasks[v]=r.data||[];}
   show(pick(null));
 }
+const TIERS={winner:['#e03131','#ff9a9a','#8f1414'],top3:['#8a3ffc','#c4a1ff','#50209a'],top5:['#2f6bed','#8fb2ff','#173e9c'],top10:['#1f9d55','#6fdc9a','#0f5f33'],top25:['#aeb4ba','#e8ebee','#6f767d']};
+const P=(cx,cy,r,a)=>[cx+r*Math.cos(a*Math.PI/180),cy+r*Math.sin(a*Math.PI/180)];
+const F=p=>p[0].toFixed(1)+','+p[1].toFixed(1);
+function starSvg(cx,cy,R,r){
+  const O=[0,1,2,3,4].map(i=>P(cx,cy,R,-90+72*i)),I=[0,1,2,3,4].map(i=>P(cx,cy,r,-54+72*i));
+  let s='<polygon points="'+O.map((p,i)=>F(p)+' '+F(I[i])).join(' ')+'" style="fill:var(--g0)" stroke="#6b4a10" stroke-width="2" stroke-linejoin="round"/>';
+  for(let i=0;i<5;i++)s+='<polygon points="'+cx+','+cy+' '+F(I[(i+4)%5])+' '+F(O[i])+'" style="fill:var(--g1);opacity:.85"/><polygon points="'+cx+','+cy+' '+F(O[i])+' '+F(I[i])+'" style="fill:var(--g2);opacity:.85"/>';
+  return s;
+}
+function miniStar(cx,cy,R){
+  const O=[0,1,2,3,4].map(i=>P(cx,cy,R,-90+72*i)),I=[0,1,2,3,4].map(i=>P(cx,cy,R*.42,-54+72*i));
+  return '<polygon points="'+O.map((p,i)=>F(p)+' '+F(I[i])).join(' ')+'" fill="#f2c94c" stroke="#6b4a10" stroke-width="1.2"/>';
+}
+function medalSvg(m){
+  const c=TIERS[m.tier]||TIERS.top25,ch=Number(m.chapter)||0,se=Number(m.season)||0;
+  const st='--g0:'+c[0]+';--g1:'+c[1]+';--g2:'+c[2];
+  const tx=(y,t)=>'<text x="100" y="'+y+'" text-anchor="middle" font-family="PT Sans" font-weight="700" font-size="14" letter-spacing="2" fill="#fff">'+t+'</text>';
+  if(m.season!==null&&m.season!==undefined){
+    let sun=[];for(let i=0;i<32;i++)sun.push(F(P(100,100,i%2?76:94,-90+i*11.25)));
+    return '<svg viewBox="0 0 200 228" style="'+st+'" role="img" aria-label="Медаль сезона"><polygon points="'+sun.join(' ')+'" fill="url(#gold)" stroke="#6b4a10" stroke-width="3" stroke-linejoin="round"/><circle cx="100" cy="100" r="64" fill="url(#gold)" stroke="#6b4a10" stroke-width="2"/><circle cx="100" cy="100" r="55" fill="#1d1a14"/>'+starSvg(100,100,46,19)+'<path d="M28 178 L172 178 L162 198 L172 218 L28 218 L38 198 Z" fill="#7f1d1d" stroke="url(#gold)" stroke-width="3" stroke-linejoin="round"/>'+tx(204,'СЕЗОН '+se)+'</svg>';
+  }
+  const sh='M100 24 L170 46 V110 C170 158 136 190 100 208 C64 190 30 158 30 110 V46 Z';
+  return '<svg viewBox="0 0 200 240" style="'+st+'" role="img" aria-label="Медаль главы">'+[-150,-120,-90,-60,-30].map(a=>{const q=P(100,104,88,a);return miniStar(q[0],q[1],7.5);}).join('')+'<path d="'+sh+'" fill="url(#gold)" stroke="#6b4a10" stroke-width="3" stroke-linejoin="round"/><path d="'+sh+'" transform="translate(100 116) scale(0.84) translate(-100 -116)" style="fill:var(--g2)" stroke="#6b4a10" stroke-width="1.5"/>'+starSvg(100,114,42,17)+'<path d="M22 196 L178 196 L168 214 L178 232 L22 232 L32 214 Z" fill="#7f1d1d" stroke="url(#gold)" stroke-width="3" stroke-linejoin="round"/>'+tx(220,'ГЛАВА '+ch)+'</svg>';
+}
 async function profile(){
-  const r=await SB.from('medals').select('title,created_at').eq('user_id',uid).order('created_at');
+  const r=await SB.from('medals').select('title,chapter,season,tier,created_at').eq('user_id',uid).order('created_at');
   const ul=$('#medals');ul.textContent='';
-  (r.data||[]).forEach(m=>{const li=document.createElement('li');li.textContent=m.title;ul.append(li);});
+  (r.data||[]).forEach(m=>{const li=document.createElement('li');li.className='medal';li.innerHTML=medalSvg(m);const t=document.createElement('p');t.textContent=m.title;li.append(t);ul.append(li);});
   $('#mn').textContent=(r.data&&r.data.length)?'':'Медалей пока нет. Их получают победители сезонов и глав.';
 }
 async function board(){
